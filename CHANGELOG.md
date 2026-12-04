@@ -5,6 +5,12 @@ Različice sledijo [SemVer](https://semver.org/lang/sl/): `MAJOR.MINOR.PATCH`.
 
 ---
 
+## 0.31.3 — 2026-12-04
+
+- Zvezdica na kartici poti na Karti ponudi isto izbiro kot »Shrani pot« v načrtovalniku: Samo ta odhod
+  (dan in ura »Odhod« izbrane vožnje, npr. jutri ob 09:51), Vsak dan ob tej uri, Vedno naslednji odhod.
+  Prej je shranila pot brez časa. Pot samo peš se shrani brez izbire.
+
 ## 0.31.2 — 2026-12-04
 
 - Shranjena pot si zapomni čas: pri »Shrani pot« po iskanju z »Odhod ob« ali »Prihod do« načrtovalnik

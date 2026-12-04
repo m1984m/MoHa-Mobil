@@ -26,7 +26,8 @@
   import { bikeStations, bikesError, startBikes, nearestBikeStation, type BikeStation } from '../bikes';
   import { pushBack, type BackRelease } from '../backstack';
   import DepartureTime from '../ui/DepartureTime.svelte';
-  import { savedRoutes } from '../savedRoutes';
+  import { savedRoutes, type SavedWhen } from '../savedRoutes';
+  import { dayNum, savedWhenLabel } from '../commute';
   import { focusTrap } from '../focusTrap';
   import { toast } from '../toast';
   import { walkRoutingDegraded } from '../routing';
@@ -689,6 +690,30 @@
   // Toast je zdaj skupen (lib/toast.ts) — z gumbom Razveljavi tam, kjer je akcija rušilna.
   const flashToast = (msg: string) => toast.show(msg);
 
+  // Zvezdica ponudi isto izbiro kot »Shrani pot« v načrtovalniku (Matej 4.12.2026): izbrana
+  // vožnja ima znan dan in uro odhoda (»Odhod 09:51 jutri«), ki ju pot lahko zapomni.
+  const DAY = 86_400;
+  let saveAsk = false;
+  let saveAskFor: unknown = null;
+  $: if (activePlan !== saveAskFor) { saveAsk = false; saveAskFor = activePlan; }
+  function planWhen(p: Plan | null | undefined, repeat: 'once' | 'daily'): SavedWhen | undefined {
+    const bus = p?.legs.find(l => l.kind === 'bus');
+    if (!p || !bus || bus.kind !== 'bus') return undefined;
+    // »Odhod« s kartice poti = kdaj kreniti (prvi avtobus − hoja), časi + 24 h na dan od baseDay.
+    const leave = Math.floor(p.depSec / 60) * 60;
+    const k = Math.floor(leave / DAY);
+    const hm = leave - k * DAY;
+    const time = `${String(Math.floor(hm / 3600)).padStart(2, '0')}:${String(Math.floor((hm % 3600) / 60)).padStart(2, '0')}`;
+    const w: SavedWhen = { repeat, timeMode: 'depart', time, mode: 'all' };
+    if (repeat === 'once') {
+      const b = p.baseDay ?? dayNum(nowMb());
+      w.day = dayNum(new Date(Math.floor(b / 10000), Math.floor(b / 100) % 100 - 1, b % 100 + k, 12));
+      w.untilSec = bus.depSec - k * DAY;
+    }
+    return w;
+  }
+  $: onceHint = activePlan ? savedWhenLabel(planWhen(activePlan.plan, 'once')) : '';
+  $: dailyHint = activePlan ? savedWhenLabel(planWhen(activePlan.plan, 'daily')) : '';
   function savePlan() {
     if (!activePlan) return;
     const match = $savedRoutes.find(r => sameCoord(r.from, activePlan!.from) && sameCoord(r.to, activePlan!.to));
@@ -698,8 +723,16 @@
       toast.showUndo(tr('Pot odstranjena iz priljubljenih'), () => savedRoutes.add(snapshot));
       return;
     }
+    // Pot samo peš nima odhoda, ki bi ga bilo treba zapomniti.
+    if (!planWhen(activePlan.plan, 'once')) { savePlanAs(null); return; }
+    saveAsk = !saveAsk;
+  }
+  function savePlanAs(repeat: 'once' | 'daily' | null) {
+    saveAsk = false;
+    if (!activePlan) return;
     const label = `${activePlan.from.name} → ${activePlan.to.name}`;
-    savedRoutes.add({ label, from: activePlan.from, to: activePlan.to });
+    const when = repeat ? planWhen(activePlan.plan, repeat) : undefined;
+    savedRoutes.add({ label, from: activePlan.from, to: activePlan.to, ...(when ? { when } : {}) });
     toast.show(tr('Pot shranjena med priljubljene'));
   }
 
@@ -912,6 +945,7 @@
                     class="flex-1 min-h-[44px] grid place-items-center"
                     style="touch-action: manipulation; -webkit-tap-highlight-color: rgba(0,0,0,0.08);"
                     on:click|stopPropagation={savePlan}
+                    aria-expanded={isPlanSaved ? undefined : saveAsk}
                     aria-label={isPlanSaved ? $t('Odstrani shranjeno pot') : $t('Shrani pot')}>
               {#key isPlanSaved}
                 <Star size={18}
@@ -921,6 +955,29 @@
             </button>
           </div>
         </div>
+
+        {#if saveAsk && !isPlanSaved}
+          <div class="border-t border-base p-1.5 space-y-1" role="group" aria-label={$t('Kako shranim pot?')}>
+            <button type="button" style="touch-action: manipulation;"
+                    class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                    on:click|stopPropagation={() => savePlanAs('once')}>
+              <div class="t-callout font-semibold">{$t('Samo ta odhod')}</div>
+              <div class="t-footnote text-muted">{onceHint}</div>
+            </button>
+            <button type="button" style="touch-action: manipulation;"
+                    class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                    on:click|stopPropagation={() => savePlanAs('daily')}>
+              <div class="t-callout font-semibold">{$t('Vsak dan ob tej uri')}</div>
+              <div class="t-footnote text-muted">{dailyHint}</div>
+            </button>
+            <button type="button" style="touch-action: manipulation;"
+                    class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                    on:click|stopPropagation={() => savePlanAs(null)}>
+              <div class="t-callout font-semibold">{$t('Vedno naslednji odhod')}</div>
+              <div class="t-footnote text-muted">{$t('Kartica na Domu pokaže prvi avtobus od zdaj')}</div>
+            </button>
+          </div>
+        {/if}
 
         {#if planExpanded}
           <div class="border-t border-base overflow-y-auto scrollbox" style="flex: 1 1 auto;">
