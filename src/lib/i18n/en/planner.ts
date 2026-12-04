@@ -134,4 +134,13 @@ export default {
   // Predlogi poti: oznaka in cena (0.31)
   'najhitrejša': 'fastest',
   'Cena velja za vozovnico s prestopom v 75 minutah. Z bančno kartico na avtobusu plačaš vsak vstop posebej. Starejši in upokojenci s kartico IJPP se vozijo brezplačno.': 'Price is for a ticket with transfers within 75 minutes. Paying by bank card on the bus costs a fare per boarding. Seniors and pensioners with an IJPP card ride free.',
+  // Shranjena pot s časom (savedRoutes.when, commute.ts)
+  'Kako shranim pot?': 'How should I save this route?',
+  'Vsak dan ob tej uri': 'Every day at this time',
+  'Vedno naslednji odhod': 'Always the next departure',
+  'Kartica na Domu pokaže prvi avtobus od zdaj': 'The Home card shows the first bus from now',
+  'Vsak dan, odhod ob {time}': 'Every day, depart at {time}',
+  'Vsak dan, prihod do {time}': 'Every day, arrive by {time}',
+  '{day}, odhod ob {time}': '{day}, depart at {time}',
+  '{day}, prihod do {time}': '{day}, arrive by {time}',
 };

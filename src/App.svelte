@@ -19,6 +19,8 @@
   import PetraCard from './lib/ui/PetraCard.svelte';
   import FaresModal from './lib/screens/FaresModal.svelte';
   import type { Plan } from './lib/planner';
+  import type { SavedWhen } from './lib/savedRoutes';
+  import { planSaved } from './lib/commute';
   import TabBar from './lib/ui/TabBar.svelte';
   import HomeScreen from './lib/screens/HomeScreen.svelte';
   import FavScreen from './lib/screens/FavScreen.svelte';
@@ -405,18 +407,25 @@
     from: { lat: number; lon: number; name: string },
     to: { lat: number; lon: number; name: string },
     onDone: (plan: Plan, geoms: any[], from: any, to: any) => void = handleShowPlan,
+    when?: SavedWhen | null,
   ): Promise<boolean> {
     if (!gtfs) return false;
     routeRunning = true;
     try {
       // Isto jedro kot načrtovalnik (planTrip.ts), tudi medkrajevno z vlaki in avtobusi IJPP.
       // Prej samo mestni planAll, zato shranjena pot ali povezava do Kopra ni delovala (F11).
-      const { planTrip, materializePlan } = await import('./lib/planTrip');
-      const res = await planTrip({ gtfs, from, to });
-      if (!res.ok || res.plans.length === 0) return false;
+      // Shranjena pot z izbranim časom (samo ta odhod, vsak dan) išče ob tem času (commute.ts).
+      const { materializePlan } = await import('./lib/planTrip');
+      const found = await planSaved(gtfs, from, to, when ?? null);
+      if (!found) return false;
+      const res = found.res;
+      // Pot s shranjenim časom: najprej predlogi z avtobusom, kot na kartici Doma (commute.ts).
+      const plans = found.timed
+        ? [...res.plans.filter(p => p.legs.some(l => l.kind === 'bus')), ...res.plans.filter(p => !p.legs.some(l => l.kind === 'bus'))]
+        : res.plans;
       // Prvi predlog, katerega prestopi z dejanskimi pešpotmi (ORS) še držijo (F4); če nobeden, prvi.
       let first: Awaited<ReturnType<typeof materializePlan>> = null;
-      for (const p of res.plans) {
+      for (const p of plans) {
         const m = await materializePlan(p);
         if (!m) continue;
         if (!first) first = m;
@@ -539,9 +548,9 @@
     track({ e: 'zavihek', d: [id] });
   }
 
-  async function runSavedRoute(r: { from: { lat: number; lon: number; name: string }; to: { lat: number; lon: number; name: string } }) {
+  async function runSavedRoute(r: { from: { lat: number; lon: number; name: string }; to: { lat: number; lon: number; name: string }; when?: SavedWhen }) {
     if (!gtfs || routeRunning) return;
-    const ok = await buildAndShowPlan(r.from, r.to);
+    const ok = await buildAndShowPlan(r.from, r.to, handleShowPlan, r.when);
     if (!ok) {
       // Ni rešitve (npr. konec obratovanja): odpri planer z izhodiščem in ciljem
       // shranjene poti, da uporabnik vidi razlog — prej je izhodišče izgubil (F11).
@@ -600,7 +609,7 @@
       <HomeScreen {gtfs} {origin} {hasGeo} {weather}
         onStopSelect={handleStopSelect}
         onOpenPlanner={handleOpenPlanner}
-        onOpenRoute={(f, t2) => { void runSavedRoute({ from: f, to: t2 }); }}
+        onOpenRoute={(f, t2, w) => { void runSavedRoute({ from: f, to: t2, when: w }); }}
         onOpenWeather={() => weatherOpen = true}
         onRequestLocation={async () => { await requestLocation(); await refreshWeather(); }} />
     </div>

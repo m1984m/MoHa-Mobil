@@ -25,7 +25,7 @@
   import Hint from '../ui/Hint.svelte';
   import ReadAloud from '../ui/ReadAloud.svelte';
   import { departuresSpeech, emptyStopSpeech } from '../readAloud';
-  import { savedRoutes, type SavedPlace } from '../savedRoutes';
+  import { savedRoutes, type SavedPlace, type SavedWhen } from '../savedRoutes';
   import { pickByStart, loadCommuteCard } from '../commute';
 
   export let gtfs: GTFS | null;
@@ -36,7 +36,7 @@
   export let onOpenPlanner: () => void;
   export let onRequestLocation: () => Promise<void>;
   export let onOpenWeather: () => void = () => {};
-  export let onOpenRoute: (from: SavedPlace, to: SavedPlace) => void = () => {};
+  export let onOpenRoute: (from: SavedPlace, to: SavedPlace, when?: SavedWhen) => void = () => {};
 
   // Kartica »Odhod čez X min« za shranjeno pot, katere začetek je blizu.
   // Samo id (primitiv): lega se ob vklopljenem sledenju osveži vsakih nekaj sekund in
@@ -306,7 +306,7 @@
       {/if}
     </div>
 
-    <!-- Odhod čez X min: shranjena pot z začetkom blizu (commute.ts). Rdeča kartica
+    <!-- Odhod čez X min: shranjena pot z najbližjim začetkom (commute.ts). Rdeča kartica
          nadomesti »Kam greš?«, ta ostane kot vrstica pod njo. Brez poti (samo hoja,
          ponoči, napaka) je Dom tak kot prej. -->
     {#if gtfs && commuteRoute && cardPromise}
@@ -314,8 +314,8 @@
         {#await cardPromise then CommuteCard}
           {#if CommuteCard}
             <svelte:component this={CommuteCard} {gtfs} from={commuteRoute.from} to={commuteRoute.to} label={commuteRoute.label}
-                         bind:status={commuteStatus} {origin} {hasGeo}
-                         onOpen={() => commuteRoute && onOpenRoute(commuteRoute.from, commuteRoute.to)} />
+                         when={commuteRoute.when ?? null} bind:status={commuteStatus} {origin} {hasGeo}
+                         onOpen={() => commuteRoute && onOpenRoute(commuteRoute.from, commuteRoute.to, commuteRoute.when)} />
           {/if}
         {/await}
       {/key}

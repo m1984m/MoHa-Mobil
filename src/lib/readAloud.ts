@@ -228,10 +228,20 @@ export function commuteSpeech(o: {
   minUntil: number; delayMin: number | null; live: boolean;
   /** null: potnik je že na poti, »Pojdi čez« se ne bere. */
   goMin: number | null; missedClock?: string | null;
+  /** Daljni odhod shranjene poti (»Jutri ob 7:26«): namesto odštevanja dan, ura in kdaj kreniti. */
+  far?: { when: string; goClock: string } | null;
 }): string {
   const out: string[] = [];
   if (o.title) out.push(o.title + '.');
   if (o.missedClock) out.push(tr('Avtobusa ob {time} ne ujameš več.', { time: o.missedClock }));
+  if (o.far) {
+    const v = { line: o.line, stop: o.stop, when: o.far.when };
+    out.push(isRail(o.routeId) ? tr('Vlak {line} s postaje {stop}: {when}.', v)
+      : tr('Avtobus linije {line} s postajališča {stop}: {when}.', v));
+    out.push(tr('Čas je po voznem redu.'));
+    if (o.goMin != null) out.push(tr('Pojdi ob {time}.', { time: o.far.goClock }));
+    return out.join(' ');
+  }
   const v = { line: o.line, stop: o.stop, time: o.clock, trajanje: duration(o.minUntil) };
   const rail = isRail(o.routeId);
   if (o.minUntil <= 0) {

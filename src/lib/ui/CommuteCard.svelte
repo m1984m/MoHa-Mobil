@@ -3,10 +3,11 @@
   import { Footprints } from 'lucide-svelte';
   import { dist, type GTFS } from '../gtfs';
   import type { Place } from '../planTrip';
-  import { planCommute, fetchCommuteLive, commuteView, type Commute, type CommuteLive } from '../commute';
+  import { planCommute, fetchCommuteLive, commuteView, COMMUTE_MAX_AHEAD_SEC, type Commute, type CommuteLive } from '../commute';
+  import type { SavedWhen } from '../savedRoutes';
   import { commuteSpeech, daysSincePlanDay } from '../readAloud';
-  import { nowSecMb } from '../clock';
-  import { fmtClock } from '../time';
+  import { nowMb, nowSecMb } from '../clock';
+  import { fmtClock, fmtDayOffset } from '../time';
   import { online } from '../online';
   import { t, plural } from '../i18n';
   import ReadAloud from './ReadAloud.svelte';
@@ -20,6 +21,8 @@
   export let label: string;
   export let variant: 'hero' | 'simple' = 'hero';
   export let onOpen: (() => void) | null = null;
+  /** Čas shranjene poti (samo ta odhod / vsak dan); brez njega naslednji odhod. */
+  export let when: SavedWhen | null = null;
   /** Trenutna lega (hero): če je potnik že stran od izhodišča poti, je na poti. */
   export let origin: { lat: number; lon: number } | null = null;
   export let hasGeo = false;
@@ -44,9 +47,9 @@
   let plannedFrom: Place | null = null;
   let plannedTo = '';
 
-  const toKey = (p: Place) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
-  $: if (gtfs && (toKey(to) !== plannedTo || !plannedFrom || dist(from, plannedFrom) > REPLAN_MOVE_M)) {
-    plannedTo = toKey(to);
+  const toKey = (p: Place, w: SavedWhen | null) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}|${w ? JSON.stringify(w) : ''}`;
+  $: if (gtfs && (toKey(to, when) !== plannedTo || !plannedFrom || dist(from, plannedFrom) > REPLAN_MOVE_M)) {
+    plannedTo = toKey(to, when);
     plannedFrom = { ...from };
     missedClock = null;
     replan();
@@ -59,7 +62,7 @@
     planning = true;
     if (!commute) status = 'loading';
     try {
-      const res = await planCommute(gtfs, from, to, c.signal);
+      const res = await planCommute(gtfs, from, to, c.signal, when);
       if (c.signal.aborted) return;
       commute = res;
       live = null;
@@ -75,6 +78,8 @@
   async function refreshLive() {
     const c = commute;
     if (!c || document.hidden || !$online) return;
+    // Daljni odhod (jutri): Marprom ga še nima v živih prihodih, ura je po voznem redu.
+    if (c.bus.depSec - nowInPlan(c, Date.now()) > COMMUTE_MAX_AHEAD_SEC) { live = null; return; }
     try {
       const l = await fetchCommuteLive(c.bus);
       if (commute === c) live = l;
@@ -124,6 +129,14 @@
   }
   $: if (missedClock && nowMs > missedUntilMs) missedClock = null;
 
+  // Daljni odhod: »Jutri ob 7:26«, »V nedeljo ob 7:26«, »Danes ob 18:40«.
+  function farText(v: NonNullable<typeof view>): string {
+    const day = v.dayAhead === 0 ? $t('danes') : fmtDayOffset(v.dayAhead, (nowMb().getDay() + v.dayAhead) % 7);
+    const s = $t('{day} ob {time}', { day, time: v.clock });
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  $: farLabel = view?.far ? farText(view) : '';
+
   $: bus = commute?.bus ?? null;
   $: walkMin = commute ? Math.max(1, Math.round(commute.walkSec / 60)) : 0;
   const minWord = (n: number) => plural(n, ['minuto', 'minuti', 'minute', 'minut'], ['minute', 'minutes']);
@@ -140,6 +153,7 @@
       line: bus.route.short, routeId: bus.route.id, stop: bus.from.name, clock: view.clock,
       minUntil: view.minUntil, delayMin: view.delayMin, live: view.live,
       goMin: onTheWay ? null : view.goMin, missedClock,
+      far: view.far ? { when: farLabel, goClock: view.goClock } : null,
     });
   }
   // Kratko ime za bralnik zaslona; podrobnosti so vidno besedilo v gumbu.
@@ -172,10 +186,14 @@
         {#if missedClock}
           <span class="block t-footnote font-semibold">{$t('Avtobusa ob {time} ne ujameš več.', { time: missedClock })}</span>
         {/if}
-        <span class="block mm-cc-big">
-          {#if view.minUntil <= 0}{$t('Odhaja zdaj')}
-          {:else}{$t('čez')} {view.minUntil} <small>min</small>{/if}
-        </span>
+        {#if view.far}
+          <span class="block mm-cc-big mm-cc-far">{farLabel}</span>
+        {:else}
+          <span class="block mm-cc-big">
+            {#if view.minUntil <= 0}{$t('Odhaja zdaj')}
+            {:else}{$t('čez')} {view.minUntil} <small>min</small>{/if}
+          </span>
+        {/if}
         <span class="flex items-center gap-2 flex-wrap t-callout">
           <span class="mm-cc-line">{bus.route.short}</span>
           <span class="min-w-0">{bus.from.name} ·
@@ -185,9 +203,10 @@
         <!-- Na poti (stran od izhodišča) »Pojdi čez« ne velja: hoja je od doma. -->
         {#if !onTheWay}
           <span class="flex items-center gap-2 flex-wrap mt-3">
-            <span class="mm-cc-pill" class:mm-cc-pulse={view.goMin <= 0}>
+            <span class="mm-cc-pill" class:mm-cc-pulse={!view.far && view.goMin <= 0}>
               <Footprints size={16} strokeWidth={2.25} />
-              {view.goMin <= 0 ? $t('Pojdi zdaj') : $t('Pojdi čez {n} min', { n: view.goMin })}
+              {view.far ? $t('Pojdi ob {time}', { time: view.goClock })
+                : view.goMin <= 0 ? $t('Pojdi zdaj') : $t('Pojdi čez {n} min', { n: view.goMin })}
             </span>
             <span class="t-subhead">{$t('{n} min hoje', { n: walkMin })}</span>
           </span>
@@ -195,7 +214,7 @@
         <span class="flex items-center gap-2 t-footnote mt-3">
           <span class="mm-cc-dot" style="opacity: {view.live ? 1 : 0.55}"></span>{statusText}
         </span>
-        {#if commute && commute.next.length}
+        {#if commute && commute.next.length && !view.far}
           <span class="flex gap-1.5 mt-3 t-subhead font-semibold">
             <span class="mm-cc-next">{$t('nato')} {fmtClock(commute.next[0])}</span>
             {#if commute.next[1]}<span class="mm-cc-next">{fmtClock(commute.next[1])}</span>{/if}
@@ -232,6 +251,8 @@
     font-size: calc(44px * var(--ui-scale)); line-height: 1.05; font-weight: 700;
     letter-spacing: -0.03em; margin: 6px 0 6px; white-space: nowrap;
   }
+  /* Dan in ura sta daljša od »čez 11 min«: manjša pisava in prelom pri ozkem zaslonu. */
+  .mm-cc-far { font-size: calc(32px * var(--ui-scale)); white-space: normal; }
   .mm-cc-big small { font-size: calc(20px * var(--ui-scale)); font-weight: 600; letter-spacing: 0; }
   .mm-cc-line {
     display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 34px;

@@ -5,6 +5,17 @@ Različice sledijo [SemVer](https://semver.org/lang/sl/): `MAJOR.MINOR.PATCH`.
 
 ---
 
+## 0.31.2 — 2026-12-04
+
+- Shranjena pot si zapomni čas: pri »Shrani pot« po iskanju z »Odhod ob« ali »Prihod do« načrtovalnik
+  ponudi »Samo ta odhod«, »Vsak dan ob tej uri« ali »Vedno naslednji odhod« (polje `when` v
+  `savedRoutes.ts`). Prej je kartica pri poti, shranjeni za jutri, kazala naslednji odhod zdaj.
+- Kartica na Domu išče ob shranjenem času (`planSaved`, `savedAttempts` v `commute.ts`), odhod dlje od 2 h
+  pokaže kot »Jutri ob 7:26« in »Pojdi ob 7:21«; »samo ta odhod« po odhodu spet kaže naslednji avtobus.
+  Dotik kartice ali poti v Priljubljenih odpre isto vožnjo.
+- Kartica je vidna na kateri koli razdalji od začetka poti (prej do 800 m); daleč od začetka brez »Pojdi«.
+- Priljubljene in seznam v načrtovalniku pod potjo pokažeta čas (»Jutri, odhod ob 07:30«).
+
 ## 0.31.1 — 2026-11-26
 
 - Načrtovalnik: gumb »Shrani pot« v glavi predlogov (ponovni dotik »Shranjeno« jo odstrani, z Razveljavi);

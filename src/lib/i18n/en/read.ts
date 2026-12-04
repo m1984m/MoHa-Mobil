@@ -65,4 +65,7 @@ export default {
   'Zamuja {trajanje}.': 'It is {trajanje} late.',
   'Pojdi zdaj.': 'Leave now.',
   'Pojdi čez {trajanje}.': 'Leave in {trajanje}.',
+  'Vlak {line} s postaje {stop}: {when}.': 'Train {line} from {stop}: {when}.',
+  'Avtobus linije {line} s postajališča {stop}: {when}.': 'Bus {line} from stop {stop}: {when}.',
+  'Pojdi ob {time}.': 'Leave at {time}.',
 };

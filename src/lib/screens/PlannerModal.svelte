@@ -13,7 +13,8 @@
   import Skeleton from '../ui/Skeleton.svelte';
   import { favStops } from '../favorites';
   import { plannerShowFavs } from '../settings';
-  import { savedRoutes } from '../savedRoutes';
+  import { savedRoutes, type SavedWhen } from '../savedRoutes';
+  import { dayNum, savedAttempts, savedWhenLabel } from '../commute';
   import { focusTrap } from '../focusTrap';
   import { toast } from '../toast';
   import { t, tr, plural, lang } from '../i18n';
@@ -102,7 +103,7 @@
   let resultSig = '';
   $: if (querySig !== resultSig && !running && (candidates.length > 0 || error || transferWarn)) clearResults();
   function clearResults() {
-    resFrom = null; resTo = null;
+    resFrom = null; resTo = null; resWhen = null; saveAsk = false;
     candidates = []; candidatesDay = 0; arriveLateTime = null; error = ''; statusMsg = ''; transferWarn = null;
   }
 
@@ -128,6 +129,8 @@
   }));
   // Jezik in ura kot parametra: oznaka se osveži ob menjavi jezika in čez polnoč.
   function dayChipLabel(k: number, _l: string, _tick: number) { return fmtDayChip(dayNoon(k)); }
+  // Ura kot parameter (nowTick), da se opis shranjene poti osveži čez polnoč.
+  function nowMbAt(_tick: number) { return nowMb(); }
   function dayWord(k: number, _l: string, _tick: number) { return fmtDayOffset(k, dayNoon(k).getDay()); }
   function pickDay(k: number) {
     dayOffset = k;
@@ -304,20 +307,58 @@
   $: savedMatch = resFrom && resTo
     ? $savedRoutes.find(r => sameCoord(r.from, resFrom!) && sameCoord(r.to, resTo!)) ?? null
     : null;
+  // Čas iskanja trenutnih predlogov: pot, iskana za jutri ob 7:30, se lahko shrani s tem
+  // časom (Matej 4.12.2026: shranil za jutri, kartica na Domu je kazala naslednji odhod).
+  let resWhen: { timeMode: TimeMode; time: string; mode: Mode; base: Date; dayOffset: number; late: boolean } | null = null;
+  let saveAsk = false;
+  $: timedResult = !!resWhen && resWhen.timeMode !== 'now' && !resWhen.late;
+  function whenFor(repeat: 'once' | 'daily'): SavedWhen | undefined {
+    const q = resWhen;
+    if (!q || q.timeMode === 'now') return undefined;
+    const w: SavedWhen = { repeat, timeMode: q.timeMode, time: q.time, mode: q.mode };
+    if (repeat === 'once') {
+      w.day = dayNum(new Date(q.base.getFullYear(), q.base.getMonth(), q.base.getDate() + q.dayOffset, 12));
+      // Najpoznejši prvi odhod med predlogi (sekunde dneva odhoda): do takrat velja ta pot.
+      const deps = candidates
+        .map(p => p.legs.find(l => l.kind === 'bus'))
+        .filter((l): l is Extract<Plan['legs'][number], { kind: 'bus' }> => !!l)
+        .map(l => l.depSec - q.dayOffset * DAY_SEC);
+      if (deps.length) w.untilSec = Math.max(...deps);
+    }
+    return w;
+  }
+  $: onceHint = timedResult ? savedWhenLabel(whenFor('once')) : '';
+  $: dailyHint = timedResult ? savedWhenLabel(whenFor('daily')) : '';
   function toggleSaveResult() {
     if (!resFrom || !resTo) return;
     if (savedMatch) {
-      const snap = { label: savedMatch.label, from: savedMatch.from, to: savedMatch.to };
+      const snap = { label: savedMatch.label, from: savedMatch.from, to: savedMatch.to, when: savedMatch.when };
       savedRoutes.remove(savedMatch.id);
       toast.showUndo(tr('Pot odstranjena iz priljubljenih'), () => savedRoutes.add(snap));
       return;
     }
+    // Iskanje »Zdaj« nima ure, ki bi jo bilo treba zapomniti.
+    if (!timedResult) { saveRoute(null); return; }
+    saveAsk = !saveAsk;
+  }
+  function saveRoute(repeat: 'once' | 'daily' | null) {
+    saveAsk = false;
+    if (!resFrom || !resTo) return;
     const strip = (p: Place) => ({ lat: p.lat, lon: p.lon, name: p.name });
-    savedRoutes.add({ label: `${resFrom.name} → ${resTo.name}`, from: strip(resFrom), to: strip(resTo) });
+    const when = repeat ? whenFor(repeat) : undefined;
+    savedRoutes.add({ label: `${resFrom.name} → ${resTo.name}`, from: strip(resFrom), to: strip(resTo), ...(when ? { when } : {}) });
     toast.show(tr('Pot shranjena med priljubljene'));
   }
 
-  function pickSavedRoute(r: { from: Place; to: Place }) {
+  function pickSavedRoute(r: { from: Place; to: Place; when?: SavedWhen }) {
+    // Shranjen čas (samo ta odhod, vsak dan) izpolni čas iskanja, kot ga kaže kartica na Domu;
+    // pot brez časa pusti izbrani čas, kot doslej.
+    if (r.when) {
+      const a = savedAttempts(r.when, dayNum(nowMb()), nowSecMb())[0];
+      if (a.mode) mode = a.mode;
+      if (a.timeMode === 'now' || !a.time) timeMode = 'now';
+      else { timeMode = a.timeMode; timeStr = a.time; dayOffset = a.dayOffset ?? 0; }
+    }
     fromPlace = { ...r.from };
     toPlace = { ...r.to };
     fromQuery = r.from.name;
@@ -328,9 +369,9 @@
   }
 
   // Brisanje z možnostjo razveljavitve — prej je bil X nepovraten.
-  function removeSaved(r: { id: string; label: string; from: Place; to: Place }) {
+  function removeSaved(r: { id: string; label: string; from: Place; to: Place; when?: SavedWhen }) {
     savedRoutes.remove(r.id);
-    toast.showUndo(tr('Pot odstranjena'), () => savedRoutes.add({ label: r.label, from: r.from, to: r.to }));
+    toast.showUndo(tr('Pot odstranjena'), () => savedRoutes.add({ label: r.label, from: r.from, to: r.to, when: r.when }));
   }
 
   function pickFromAddr(p: Place) { fromPlace = p; fromQuery = p.name; fromFocus = false; fromAddrResults = []; fromIsMe = false; }
@@ -442,12 +483,15 @@
         });
       }
 
+      // Dan iskanja zdaj, ne ob dotiku »Shrani pot« (iskanje ob 23:55, shranjevanje po polnoči).
+      const asked = { timeMode, time: timeStr, mode, base: nowMb() };
       const res = await planTrip({ gtfs, from, to, mode, timeMode, timeStr, dayOffset, signal: ctl.signal });
       if (ctl.signal.aborted || (!res.ok && res.aborted)) return;
       if (!res.ok) { error = res.error; return; }
       candidates = res.plans;
       candidatesDay = res.dayOffset;
       resFrom = from; resTo = to;
+      resWhen = { ...asked, dayOffset: res.dayOffset, late: !!res.lateTime };
       arriveLateTime = res.lateTime;
       statusMsg = tr('Najdenih poti: {n}', { n: res.plans.length });
     } catch (e: any) {
@@ -731,6 +775,9 @@
                       <ArrowRight size={10} />
                       <span class="truncate">{r.to.name}</span>
                     </div>
+                    {#if r.when && savedWhenLabel(r.when, nowMbAt(nowTick))}
+                      <div class="t-footnote text-muted mt-0.5">{savedWhenLabel(r.when, nowMbAt(nowTick))}</div>
+                    {/if}
                   </button>
                   <button class="pressable w-11 min-h-[44px] grid place-items-center border-l border-base shrink-0"
                           on:click={() => removeSaved(r)}
@@ -867,6 +914,7 @@
                           style="touch-action: manipulation;"
                           class="pressable inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-base surface-2 t-footnote font-semibold"
                           aria-pressed={!!savedMatch}
+                          aria-expanded={timedResult && !savedMatch ? saveAsk : undefined}
                           on:click={toggleSaveResult}>
                     <Star size={16}
                           fill={savedMatch ? 'var(--status-delay)' : 'none'}
@@ -877,6 +925,28 @@
                 <ReadAloud resetKey={candidates} text={() => candidatesSpeech(candidates)} />
               </div>
             </div>
+            {#if saveAsk && timedResult && !savedMatch}
+              <div class="surface rounded-xl border border-base p-1.5 mb-2 space-y-1" role="group" aria-label={$t('Kako shranim pot?')}>
+                <button type="button" style="touch-action: manipulation;"
+                        class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                        on:click={() => saveRoute('once')}>
+                  <div class="t-callout font-semibold">{$t('Samo ta odhod')}</div>
+                  <div class="t-footnote text-muted">{onceHint}</div>
+                </button>
+                <button type="button" style="touch-action: manipulation;"
+                        class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                        on:click={() => saveRoute('daily')}>
+                  <div class="t-callout font-semibold">{$t('Vsak dan ob tej uri')}</div>
+                  <div class="t-footnote text-muted">{dailyHint}</div>
+                </button>
+                <button type="button" style="touch-action: manipulation;"
+                        class="pressable w-full text-left min-h-[44px] px-3 py-2 rounded-lg surface-2"
+                        on:click={() => saveRoute(null)}>
+                  <div class="t-callout font-semibold">{$t('Vedno naslednji odhod')}</div>
+                  <div class="t-footnote text-muted">{$t('Kartica na Domu pokaže prvi avtobus od zdaj')}</div>
+                </button>
+              </div>
+            {/if}
             {#if arriveLateTime}
               <div class="t-footnote text-muted px-1 mb-2">
                 {$t('Prihod do {time} ni več mogoč, zato so prikazane poti z odhodom zdaj.', { time: arriveLateTime })}

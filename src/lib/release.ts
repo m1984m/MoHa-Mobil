@@ -13,8 +13,7 @@ export const APP_VERSION: string = typeof __APP_VERSION__ !== 'undefined' ? __AP
 export const RELEASE_DATE = '26. 11. 2026';
 
 export const RELEASE_NOTES: readonly string[] = [
-  'Na Domu kartica tvoje shranjene poti: kdaj pelje avtobus in kdaj moraš od doma',
-  'Ob zamudi je čas po voznem redu prečrtan, časi v živo imajo znak signala',
-  'Predlogi poti kažejo ceno, najhitrejšo pot in trak hoje in vožnje',
-  'V preprostem pogledu Petra pove, čez koliko minut pojdi na avtobus',
+  'Shranjena pot si zapomni čas: samo ta odhod ali vsak dan ob tej uri',
+  'Kartica na Domu pokaže tudi jutrišnji odhod, na primer »Jutri ob 7:26«',
+  'Kartica shranjene poti je vidna tudi, ko si daleč od začetka poti',
 ];

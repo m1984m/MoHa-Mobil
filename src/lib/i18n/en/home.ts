@@ -140,4 +140,6 @@ export default {
   'Pokaži pot na karti': 'Show the route on the map',
   // DepartureStatus
   'po voznem redu': 'scheduled',
+  // CommuteCard, daljni odhod shranjene poti
+  'Pojdi ob {time}': 'Leave at {time}',
 };

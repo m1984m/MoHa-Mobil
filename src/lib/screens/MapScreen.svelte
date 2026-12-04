@@ -693,7 +693,7 @@
     if (!activePlan) return;
     const match = $savedRoutes.find(r => sameCoord(r.from, activePlan!.from) && sameCoord(r.to, activePlan!.to));
     if (match) {
-      const snapshot = { label: match.label, from: match.from, to: match.to };
+      const snapshot = { label: match.label, from: match.from, to: match.to, when: match.when };
       savedRoutes.remove(match.id);
       toast.showUndo(tr('Pot odstranjena iz priljubljenih'), () => savedRoutes.add(snapshot));
       return;

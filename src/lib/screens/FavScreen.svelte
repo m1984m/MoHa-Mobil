@@ -20,6 +20,7 @@
   import { favLines, type FavLine } from '../favLines';
   import { alarms, alarmsCoverageWarning } from '../alarms';
   import { savedRoutes, type SavedRoute } from '../savedRoutes';
+  import { savedWhenLabel } from '../commute';
   import { compactLists } from '../settings';
   import { pushBack } from '../backstack';
   import { focusTrap } from '../focusTrap';
@@ -190,7 +191,7 @@
 
   function deleteRoute(r: SavedRoute) {
     savedRoutes.remove(r.id);
-    toast.showUndo(tr('Pot odstranjena'), () => savedRoutes.add({ label: r.label, from: r.from, to: r.to }));
+    toast.showUndo(tr('Pot odstranjena'), () => savedRoutes.add({ label: r.label, from: r.from, to: r.to, when: r.when }));
   }
 
   // ── Preimenovanje shranjene poti ──
@@ -337,6 +338,9 @@
                 <ArrowRight size={12} />
                 <span class="truncate">{r.to.name}</span>
               </div>
+              {#if savedWhenLabel(r.when)}
+                <div class="t-footnote text-muted mt-0.5">{savedWhenLabel(r.when)}</div>
+              {/if}
             </button>
             <button type="button"
                     class="pressable w-11 min-h-[44px] grid place-items-center border-l border-base shrink-0"

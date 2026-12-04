@@ -300,5 +300,8 @@ export default {
   'Na Domu kartica tvoje shranjene poti: kdaj pelje avtobus in kdaj moraš od doma': 'A card for your saved route on Home: when the bus leaves and when to set off',
   'Ob zamudi je čas po voznem redu prečrtan, časi v živo imajo znak signala': 'With a delay, the scheduled time is struck through; live times have a signal icon',
   'Predlogi poti kažejo ceno, najhitrejšo pot in trak hoje in vožnje': 'Route suggestions show the price, the fastest route and a walk-and-ride bar',
+  'Shranjena pot si zapomni čas: samo ta odhod ali vsak dan ob tej uri': 'A saved route remembers its time: only this departure or every day at this time',
+  'Kartica na Domu pokaže tudi jutrišnji odhod, na primer »Jutri ob 7:26«': 'The Home card also shows tomorrow’s departure, e.g. "Tomorrow at 7:26"',
+  'Kartica shranjene poti je vidna tudi, ko si daleč od začetka poti': 'The saved route card shows even when you are far from the start of the route',
   'V preprostem pogledu Petra pove, čez koliko minut pojdi na avtobus': 'In the simple view, Petra tells you in how many minutes to leave for the bus',
 };
